@@ -10,8 +10,8 @@ import { initStorage } from './utils/storage';
 export const manifest = {
   id: 'custom.moment-notes',
   name: '拾光便签',
-  version: '2.1.0',
-  api: 3,
+  version: '2.1.1',
+  api: 10,
   description: '高颜值 WebDAV 便签，支持独立置顶悬浮窗与跨窗口双向同步',
   contributes: {
     views: [
@@ -68,7 +68,8 @@ async function openMainWindow(ctx: any) {
         transparent: true,
         shadow: true,
         skipTaskbar: true,
-        resizable: true
+        resizable: true,
+        visible: false
       });
     }
 
@@ -141,7 +142,8 @@ async function openDetachedWindow(ctx: any, noteId: string, title?: string) {
       transparent: true,
       shadow: true,
       alwaysOnTop: true,
-      resizable: true
+      resizable: true,
+      visible: false
     });
     await ctx.windows.control(label, 'raise', true);
     ctx.log?.info?.(`Detached note window created for ${noteId}`);

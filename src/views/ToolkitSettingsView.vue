@@ -138,7 +138,8 @@ const openMainWindow = async () => {
         transparent: true,
         shadow: true,
         skipTaskbar: true,
-        resizable: true
+        resizable: true,
+        visible: false
       });
       // 呼出并置顶还原聚焦
       await ctx.windows.control?.(label, 'raise', true);

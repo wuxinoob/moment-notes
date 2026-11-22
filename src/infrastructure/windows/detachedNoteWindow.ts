@@ -39,10 +39,12 @@ export const isDetachedNoteWindow = (search = window.location.search): boolean =
 
 export const buildDetachedNoteWindowPath = (noteId: string): string => {
   const params = new URLSearchParams({
+    plugin: 'custom.moment-notes',
+    label: `plugin-moment-notes-note-${noteId}`,
     view: DETACHED_NOTE_VIEW,
     noteId
   });
-  return `index.html?${params.toString()}`;
+  return `pluginwin.html?${params.toString()}`;
 };
 
 export const buildDetachedNoteWindowBrowserUrl = (
@@ -50,11 +52,13 @@ export const buildDetachedNoteWindowBrowserUrl = (
   currentUrl = window.location.href
 ): string => {
   const params = new URLSearchParams({
+    plugin: 'custom.moment-notes',
+    label: `plugin-moment-notes-note-${noteId}`,
     view: DETACHED_NOTE_VIEW,
     noteId
   });
 
-  const url = new URL(currentUrl);
+  const url = new URL('pluginwin.html', currentUrl);
   url.search = params.toString();
   url.hash = '';
   return url.toString();
@@ -102,7 +106,8 @@ export const openDetachedNoteWindow = async (
         shadow: true,
         alwaysOnTop: true,
         resizable: true,
-        center: true
+        center: true,
+        visible: false
       });
 
       return res === 'created' ? 'created' : 'focused';
