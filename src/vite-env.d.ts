@@ -8,7 +8,6 @@ declare module '*.vue' {
 }
 
 interface Window {
-  __TOOLKIT_CTX__?: any;
   __isFileDialogActive?: boolean;
 }
 

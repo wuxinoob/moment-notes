@@ -29,12 +29,13 @@ export default defineConfig({
       var doc = targetDoc || (typeof document !== 'undefined' ? document : null);
       if (!doc) return;
       var styleId = 'moment-notes-plugin-styles';
-      if (!doc.getElementById(styleId)) {
-        var s = doc.createElement('style');
+      var s = doc.getElementById(styleId);
+      if (!s) {
+        s = doc.createElement('style');
         s.id = styleId;
-        s.textContent = ${JSON.stringify(cssCode)};
         doc.head.appendChild(s);
       }
+      s.textContent = ${JSON.stringify(cssCode)};
     };
   }
 })();\n`;

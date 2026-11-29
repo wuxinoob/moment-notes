@@ -63,7 +63,7 @@ export const exportBackup = async (
   const timeStr = `${now.getFullYear()}.${pad(now.getMonth() + 1)}.${pad(now.getDate())} ${pad(now.getHours())}.${pad(now.getMinutes())}.${pad(now.getSeconds())}`;
   const filename = `moment-notes-backup-${timeStr}.json`;
 
-  const result = downloadOrWriteFile(jsonStr, filename, 'application/json');
+  const result = await downloadOrWriteFile(jsonStr, filename, 'application/json');
   if (result === 'success') {
     showToast('备份已成功导出', 'success');
   } else if (result === 'canceled') {
@@ -107,7 +107,7 @@ export const exportSelectedBackup = async (
   const timeStr = `${now.getFullYear()}.${pad(now.getMonth() + 1)}.${pad(now.getDate())} ${pad(now.getHours())}.${pad(now.getMinutes())}.${pad(now.getSeconds())}`;
   const filename = `moment-notes-backup-${timeStr}.json`;
 
-  const result = downloadOrWriteFile(jsonStr, filename, 'application/json');
+  const result = await downloadOrWriteFile(jsonStr, filename, 'application/json');
   if (result === 'success') {
     showToast('所选数据已成功导出', 'success');
   } else if (result === 'canceled') {
@@ -420,7 +420,7 @@ export const importSelectedBackup = async (
 
 
 
-export const exportSingleNoteAsTxt = (
+export const exportSingleNoteAsTxt = async (
   note: Note,
   showToast: (msg: string, type?: any) => void,
   prefixTagWithHash = true
@@ -433,7 +433,7 @@ export const exportSingleNoteAsTxt = (
   const content = `${title}\n创建时间: ${new Date(note.createdAt).toLocaleString()}\n${tagsStr}---------------------------\n\n${note.content}`;
   const filename = `${title.replace(/[\\/:*?"<>|]/g, '_')}.txt`;
 
-  const result = downloadOrWriteFile(content, filename, 'text/plain;charset=utf-8');
+  const result = await downloadOrWriteFile(content, filename, 'text/plain;charset=utf-8');
   if (result === 'success') {
     showToast('便签已成功导出', 'success');
   } else if (result === 'canceled') {

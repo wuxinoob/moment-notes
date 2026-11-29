@@ -2,6 +2,7 @@ import { ref, type Ref } from 'vue';
 import { Note, NoteType } from '@type';
 import { getImageFilesFromEvent } from './imageHandler';
 import { imageAssetService } from '../domain/assets/ImageAssetService';
+import { readClipboardImageViaHost } from './storage';
 
 export interface UseNoteImageUploadOptions {
   content: Ref<string>;
@@ -93,7 +94,14 @@ export function useNoteImageUpload(options: UseNoteImageUploadOptions) {
    * 粘贴事件处理器
    */
   const handlePaste = async (e: ClipboardEvent) => {
-    const files = getImageFilesFromEvent(e);
+    let files = getImageFilesFromEvent(e);
+    if (files.length === 0) {
+      const hasClipboardText = !!e.clipboardData?.getData('text/plain');
+      if (!hasClipboardText) {
+        const hostImage = await readClipboardImageViaHost();
+        if (hostImage) files = [hostImage];
+      }
+    }
     if (files.length === 0) return;
 
     e.preventDefault();

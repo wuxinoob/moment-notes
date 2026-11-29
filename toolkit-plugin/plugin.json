@@ -1,8 +1,9 @@
 {
   "id": "custom.moment-notes",
   "name": "拾光便签",
-  "version": "2.1.1",
-  "api": 10,
+  "nameKey": "plugin.name",
+  "version": "2.2.0",
+  "api": 14,
   "entry": "main.js",
   "description": "基于 WebDAV 同步的高颜值便签插件，支持独立置顶悬浮窗与跨窗口双向同步",
   "contributes": {
@@ -11,6 +12,7 @@
         "id": "main",
         "slot": "tool",
         "title": "拾光便签",
+        "titleKey": "view.main.title",
         "icon": "lucide:sticky-note"
       }
     ],
@@ -21,9 +23,28 @@
       }
     ]
   },
+  "i18n": {
+    "defaultLocale": "zh-CN",
+    "messages": {
+      "zh-CN": {
+        "plugin.name": "拾光便签",
+        "view.main.title": "拾光便签"
+      },
+      "en-US": {
+        "plugin.name": "Moment Notes",
+        "view.main.title": "Moment Notes"
+      }
+    }
+  },
   "permissions": [
     "rpc:storage",
     "rpc:bus",
-    "win:manage"
+    "win:manage",
+    "rpc:fs",
+    "rpc:clipboard",
+    "rpc:dialog",
+    "rpc:i18n",
+    "rpc:hotkey",
+    "rpc:host"
   ]
 }

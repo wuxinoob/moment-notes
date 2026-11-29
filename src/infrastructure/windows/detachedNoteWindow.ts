@@ -103,7 +103,7 @@ export const openDetachedNoteWindow = async (
         height: DEFAULT_WINDOW_HEIGHT,
         transparent: true,
         decorations: false,
-        shadow: true,
+        shadow: false,
         alwaysOnTop: true,
         resizable: true,
         center: true,

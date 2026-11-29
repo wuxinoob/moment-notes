@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { ref, computed, onMounted } from 'vue';
-import { getToolkitCtx } from '@utils/storage';
+import { getToolkitCtx, storage } from '@utils/storage';
+import { tNote } from '@utils/i18n';
 import { webdavSyncEngine, WebdavClient } from '../infrastructure/sync/WebdavSyncEngine';
 import {
   draftBufferRepository,
@@ -8,7 +9,8 @@ import {
   noteRepository
 } from '../infrastructure/storage/Repository';
 
-const ctx = getToolkitCtx();
+const props = defineProps<{ ctx?: any }>();
+const resolvedCtx = () => props.ctx ?? getToolkitCtx();
 
 // WebDAV 配置与状态
 const config = webdavSyncEngine.config;
@@ -17,6 +19,37 @@ const showPassword = ref(false);
 const isTesting = ref(false);
 const testMessage = ref('');
 const testSuccess = ref<boolean | null>(null);
+const hotkeyActive = ref(false);
+const hotkeyLabel = ref('Ctrl+Alt+N');
+
+function formatShortcutLabel(raw: string): string {
+  return raw
+    .split('+')
+    .filter(Boolean)
+    .map((part) => (part.length <= 1 ? part.toUpperCase() : part[0].toUpperCase() + part.slice(1).toLowerCase()))
+    .join('+');
+}
+
+async function refreshHotkeyStatus() {
+  try {
+    const ctx = resolvedCtx();
+    const rpc = ctx?.rpc || ctx?.request;
+    if (!rpc) {
+      hotkeyActive.value = false;
+      return;
+    }
+    const res = await rpc('hotkey', 'list', {});
+    const keys = Array.isArray(res?.keys) ? res.keys : [];
+    hotkeyActive.value = keys.length > 0;
+    if (keys.length > 0) {
+      const first = keys[0];
+      const rawKey = typeof first === 'string' ? first : first?.key || first?.accelerator || '';
+      if (rawKey) hotkeyLabel.value = formatShortcutLabel(rawKey);
+    }
+  } catch {
+    hotkeyActive.value = false;
+  }
+}
 
 // 暂存状态
 const hasUnsynced = ref(draftBufferRepository.hasUnsyncedChanges());
@@ -26,16 +59,16 @@ const refreshStatus = () => {
 };
 
 const formattedLastSync = computed(() => {
-  if (!config.value.lastSyncTime) return '尚未同步';
+  if (!config.value.lastSyncTime) return tNote('尚未同步', 'Never synced');
   return new Date(config.value.lastSyncTime).toLocaleString();
 });
 
 const saveWebdavConfig = () => {
   webdavSyncEngine.saveConfig(config.value);
-  testMessage.value = '配置已保存';
+  testMessage.value = tNote('配置已保存', 'Settings saved');
   testSuccess.value = true;
   setTimeout(() => {
-    if (testMessage.value === '配置已保存') testMessage.value = '';
+    if (testMessage.value === '配置已保存' || testMessage.value === 'Settings saved') testMessage.value = '';
   }, 2500);
 };
 
@@ -94,64 +127,73 @@ const clearLocalDrafts = () => {
   testSuccess.value = true;
 };
 
-// 内存优化设置 (仅在 Toolkit 插件环境下生效)
+// 内存优化设置 (通过 ctx.storage 持久化)
 const MEMORY_DESTROY_KEY = 'moment_notes_memory_destroy_on_hide';
-const memoryDestroyOnHide = ref(
-  typeof localStorage !== 'undefined' ? localStorage.getItem(MEMORY_DESTROY_KEY) === 'true' : false
-);
+const memoryDestroyOnHide = ref(storage.getItem(MEMORY_DESTROY_KEY) === 'true');
 
 const handleMemorySettingChange = () => {
-  if (typeof localStorage !== 'undefined') {
-    localStorage.setItem(MEMORY_DESTROY_KEY, String(memoryDestroyOnHide.value));
-  }
-  ctx?.bus?.publish?.('moment-notes:config-changed', {
+  storage.setItem(MEMORY_DESTROY_KEY, String(memoryDestroyOnHide.value));
+  resolvedCtx()?.bus?.publish?.('moment-notes:config-changed', {
     key: MEMORY_DESTROY_KEY,
     value: memoryDestroyOnHide.value
-  });
+  })?.catch?.(() => {});
   testMessage.value = memoryDestroyOnHide.value
-    ? '已开启省内存模式：窗口不可见时将直接销毁'
-    : '已关闭省内存模式：窗口隐藏时常驻后台以加快响应';
+    ? tNote('已开启省内存模式：窗口不可见时将直接销毁', 'Low-memory mode enabled: window closes when hidden')
+    : tNote('已关闭省内存模式：窗口隐藏时常驻后台以加快响应', 'Background keep-alive enabled: instant summon');
   testSuccess.value = true;
   setTimeout(() => {
-    if (testMessage.value.startsWith('已')) testMessage.value = '';
+    testMessage.value = '';
   }, 3000);
 };
 
 // 打开独立便签主窗口
 const openMainWindow = async () => {
+  const ctx = resolvedCtx();
   if (ctx?.bus) {
-    ctx.bus.publish('moment-notes:open-window', { type: 'main' });
-  } else if (ctx?.windows) {
+    try {
+      await ctx.bus.publish('moment-notes:open-window', { type: 'main' });
+      return;
+    } catch (err) {
+      console.warn('[Settings] Failed to publish open-window via bus:', err);
+    }
+  }
+  if (ctx?.windows) {
     try {
       const label = 'plugin-moment-notes-main';
-      const url = `pluginwin.html?plugin=${encodeURIComponent(
-        ctx.id || 'custom.moment-notes'
-      )}&label=${encodeURIComponent(label)}`;
+      const exists = await ctx.windows.exists?.(label);
+      if (!exists) {
+        const url = `pluginwin.html?plugin=${encodeURIComponent(
+          ctx.id || 'custom.moment-notes'
+        )}&label=${encodeURIComponent(label)}`;
 
-      await ctx.windows.create(label, {
-        url,
-        title: '拾光便签',
-        width: 1020,
-        height: 720,
-        center: true,
-        decorations: false,
-        transparent: true,
-        shadow: true,
-        skipTaskbar: true,
-        resizable: true,
-        visible: false
-      });
+        await ctx.windows.create(label, {
+          url,
+          title: tNote('拾光便签', 'Moment Notes'),
+          width: 1020,
+          height: 720,
+          center: true,
+          decorations: false,
+          transparent: true,
+          shadow: false,
+          skipTaskbar: true,
+          resizable: true,
+          visible: false
+        });
+      }
       // 呼出并置顶还原聚焦
       await ctx.windows.control?.(label, 'raise', true);
       ctx.log?.info?.('Notes window summoned');
+      return;
     } catch (err) {
       console.error('[Settings] Failed to open main notes window:', err);
     }
   }
+  ctx?.ui?.notify?.(tNote('打开便签独立窗口失败', 'Failed to open floating notes window'), 'error');
 };
 
 onMounted(() => {
   refreshStatus();
+  void refreshHotkeyStatus();
 });
 </script>
 
@@ -162,34 +204,37 @@ onMounted(() => {
       <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
         <div>
           <h2 class="tb-screen-title" style="margin: 0; font-size: 20px; font-weight: 600;">
-            拾光便签 · 控制台
+            {{ tNote('拾光便签 · 控制台', 'Moment Notes · Console') }}
           </h2>
           <div class="tb-hint" style="margin-top: 4px;">
-            便签主界面将以独立窗口运行，可自绘置顶并多窗口并排使用。
+            {{ tNote('便签主界面将以独立窗口运行，可自绘置顶并多窗口并排使用。', 'Notes run in standalone frameless always-on-top windows synced over WebDAV and event-bus.') }}
           </div>
         </div>
         <div style="display: flex; align-items: center; gap: 10px;">
           <button class="tb-btn tb-btn-primary" style="padding: 8px 18px; font-weight: 500;" @click="openMainWindow">
-            🚀 打开便签独立窗口
+            🚀 {{ tNote('打开便签独立窗口', 'Open Floating Notes Window') }}
           </button>
         </div>
       </div>
 
-      <div style="display: flex; align-items: center; gap: 16px; margin-top: 14px; font-size: 13px;">
+      <div style="display: flex; align-items: center; gap: 16px; margin-top: 14px; font-size: 13px; flex-wrap: wrap;">
         <div style="display: flex; align-items: center; gap: 6px;">
-          <span>全局呼出热键:</span>
-          <span class="tb-kbd">Ctrl+Alt+N</span>
+          <span>{{ tNote('全局呼出热键:', 'Global Hotkey:') }}</span>
+          <span class="tb-kbd">{{ hotkeyLabel }}</span>
+          <span :class="['tb-badge', hotkeyActive ? 'tb-badge-ok' : 'tb-badge-warn']">
+            {{ hotkeyActive ? tNote('已激活', 'Active') : tNote('未开启（请在宿主设置启用）', 'Off (Enable in Host Settings)') }}
+          </span>
         </div>
         <div class="tb-divider" style="height: 14px; width: 1px; margin: 0 4px;"></div>
         <div style="display: flex; align-items: center; gap: 6px;">
-          <span>云同步状态:</span>
-          <span v-if="!config.enabled" class="tb-badge tb-badge-warn">未启用</span>
-          <span v-else-if="syncState === 'syncing'" class="tb-badge tb-badge-ok">正在同步...</span>
-          <span v-else-if="syncState === 'error'" class="tb-badge tb-badge-bad">同步异常</span>
-          <span v-else class="tb-badge tb-badge-ok">正常运行</span>
+          <span>{{ tNote('云同步状态:', 'Sync Status:') }}</span>
+          <span v-if="!config.enabled" class="tb-badge tb-badge-warn">{{ tNote('未启用', 'Disabled') }}</span>
+          <span v-else-if="syncState === 'syncing'" class="tb-badge tb-badge-ok">{{ tNote('正在同步...', 'Syncing...') }}</span>
+          <span v-else-if="syncState === 'error'" class="tb-badge tb-badge-bad">{{ tNote('同步异常', 'Sync Error') }}</span>
+          <span v-else class="tb-badge tb-badge-ok">{{ tNote('正常运行', 'Healthy') }}</span>
         </div>
         <div v-if="hasUnsynced" style="display: flex; align-items: center; gap: 6px;">
-          <span class="tb-badge tb-badge-warn">有未提交草稿</span>
+          <span class="tb-badge tb-badge-warn">{{ tNote('有未提交草稿', 'Unsaved Drafts') }}</span>
         </div>
       </div>
     </div>

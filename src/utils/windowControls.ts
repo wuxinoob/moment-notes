@@ -1,4 +1,5 @@
 import { ref } from 'vue';
+import { storage } from './storage';
 
 /**
  * 窗口控制通用工具函数
@@ -8,12 +9,12 @@ import { ref } from 'vue';
 const PIN_STORAGE_KEY = 'moment_notes_window_pinned';
 
 /**
- * 窗口是否处于置顶固定状态 (响应式状态，自动持久化至本地存储)
+ * 窗口是否处于置顶固定状态 (响应式状态，自动持久化至本地存储 + ctx.storage)
  * - 未置顶：表现为轻量悬浮窗，失焦 (点击其他地方) 自动隐藏
  * - 已置顶：保持在最前端，点击其他地方不隐藏
  */
 export const isWindowPinned = ref<boolean>(
-  typeof window !== 'undefined' ? localStorage.getItem(PIN_STORAGE_KEY) === 'true' : false
+  storage.getItem(PIN_STORAGE_KEY) === 'true'
 );
 
 export const isIndependentWindow = (): boolean => {
@@ -64,9 +65,7 @@ export const setWindowAlwaysOnTop = async (alwaysOnTop: boolean) => {
  */
 export const toggleWindowPin = async () => {
   isWindowPinned.value = !isWindowPinned.value;
-  if (typeof window !== 'undefined') {
-    localStorage.setItem(PIN_STORAGE_KEY, String(isWindowPinned.value));
-  }
+  storage.setItem(PIN_STORAGE_KEY, String(isWindowPinned.value));
   await setWindowAlwaysOnTop(isWindowPinned.value);
 };
 

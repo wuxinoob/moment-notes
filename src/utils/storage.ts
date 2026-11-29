@@ -5,14 +5,21 @@
 
 const STORAGE_PREFIX = '__moment_notes_';
 
+// 模块作用域持有的宿主上下文，避免多个插件在主窗口共用 window.__TOOLKIT_CTX__ 相互覆盖
+let toolkitCtx: any | null = null;
+
+/**
+ * 绑定当前插件实例的 Toolkit 上下文 (如果存在)
+ */
+export const setToolkitCtx = (ctx: any | null): void => {
+  toolkitCtx = ctx ?? null;
+};
+
 /**
  * 获取注入的 Toolkit 上下文 (如果存在)
  */
 export const getToolkitCtx = (): any | null => {
-  if (typeof window !== 'undefined' && window.__TOOLKIT_CTX__) {
-    return window.__TOOLKIT_CTX__;
-  }
-  return null;
+  return toolkitCtx;
 };
 
 /**
@@ -41,6 +48,9 @@ export const clearStorageMemoryCache = (): void => {
  * 如果在 Toolkit 环境下，从 ctx.storage 拉取已持久化数据
  */
 export const initStorage = async (ctx?: any): Promise<void> => {
+  if (ctx !== undefined) {
+    setToolkitCtx(ctx);
+  }
   const targetCtx = ctx || getToolkitCtx();
   if (targetCtx?.storage) {
     try {
@@ -135,9 +145,19 @@ export const storage = {
 };
 
 /**
- * 复制文本到剪切板
+ * 复制文本到剪切板 (优先采用 HOST_API ctx.clipboard.write)
  */
 export const pasteTextToCursor = async (text: string): Promise<boolean> => {
+  const ctx = getToolkitCtx();
+  if (ctx?.clipboard?.write) {
+    try {
+      await ctx.clipboard.write(text);
+      return false;
+    } catch (e) {
+      console.warn('[Clipboard] ctx.clipboard.write failed, fallback to web:', e);
+    }
+  }
+
   try {
     if (navigator?.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);
@@ -166,13 +186,62 @@ export const pasteTextToCursor = async (text: string): Promise<boolean> => {
 };
 
 /**
- * 保存文本内容为本地文件 (标准浏览器 Blob 下载)
+ * 通过宿主 ctx.clipboard.readImage 读取剪贴板中的 PNG 截图字节（绕过 WebView2 paste 限制）
  */
-export const downloadOrWriteFile = (
+export const readClipboardImageViaHost = async (): Promise<File | null> => {
+  const ctx = getToolkitCtx();
+  if (!ctx?.clipboard?.readImage) return null;
+  try {
+    let revision: number | undefined;
+    if (ctx.clipboard.formats) {
+      const fmts = await ctx.clipboard.formats();
+      if (!fmts?.image) return null;
+      revision = fmts.revision;
+    }
+    const raw = await ctx.clipboard.readImage(revision != null ? { revision } : {});
+    if (!raw) return null;
+    const bytes = raw instanceof ArrayBuffer
+      ? new Uint8Array(raw)
+      : new Uint8Array(raw.buffer ?? raw, raw.byteOffset ?? 0, raw.byteLength);
+    if (bytes.byteLength === 0) return null;
+    const blob = new Blob([bytes], { type: 'image/png' });
+    return new File([blob], `clipboard-${Date.now()}.png`, { type: 'image/png' });
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * 保存文本内容为本地文件：Toolkit 环境优先使用 ctx.fs.createWriter 流式写入，其余环境使用 Blob 下载
+ */
+export const downloadOrWriteFile = async (
   content: string,
   filename: string,
   mimeType: string = 'text/plain'
-): 'success' | 'canceled' | 'fallback' => {
+): Promise<'success' | 'canceled' | 'fallback'> => {
+  const ctx = getToolkitCtx();
+  if (ctx?.fs?.createWriter) {
+    try {
+      const writer = await ctx.fs.createWriter({
+        title: filename,
+        defaultPath: filename,
+      });
+      if (!writer) return 'canceled';
+      try {
+        const bytes = new TextEncoder().encode(content);
+        for (let off = 0; off < bytes.length; off += writer.maxChunkBytes) {
+          await writer.write(off, bytes.subarray(off, off + writer.maxChunkBytes));
+        }
+        await writer.commit();
+        return 'success';
+      } finally {
+        await writer.close().catch(() => {});
+      }
+    } catch (e) {
+      console.warn('[FS] ctx.fs.createWriter failed, fallback to blob download:', e);
+    }
+  }
+
   if (typeof document === 'undefined') {
     return 'fallback';
   }
